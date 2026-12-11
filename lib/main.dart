@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -28,93 +29,82 @@ class NoirBoost extends StatelessWidget {
         scaffoldBackgroundColor: bg,
         colorScheme: const ColorScheme.dark(primary: green),
       ),
-      home: const FireDesigner(),
+      home: const ControlHome(),
     );
   }
 }
 
-class FireDesigner extends StatefulWidget {
-  const FireDesigner({super.key});
+class ControlHome extends StatefulWidget {
+  const ControlHome({super.key});
 
   @override
-  State<FireDesigner> createState() => _FireDesignerState();
+  State<ControlHome> createState() => _ControlHomeState();
 }
 
-class _FireDesignerState extends State<FireDesigner> {
+class _ControlHomeState extends State<ControlHome>
+    with WidgetsBindingObserver {
   bool active = false;
   bool permission = false;
-  bool hidden = false;
-  double size = 90;
 
   @override
   void initState() {
     super.initState();
-    checkPermission();
+    WidgetsBinding.instance.addObserver(this);
+    refreshStatus();
   }
 
-  Future<void> checkPermission() async {
-    final result =
-        await FlutterOverlayWindow.isPermissionGranted();
-    if (mounted) setState(() => permission = result);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
-  Future<void> askPermission() async {
-    final result =
-        await FlutterOverlayWindow.requestPermission();
-    if (mounted) setState(() => permission = result ?? false);
-  }
-
-  Future<void> startOverlay() async {
-    if (!permission) {
-      await askPermission();
-      if (!permission) return;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      refreshStatus();
     }
+  }
 
-    await FlutterOverlayWindow.showOverlay(
-      width: size.round(),
-      height: size.round(),
-      enableDrag: true,
-      overlayTitle: 'NOIR BOOST',
-      overlayContent: 'Fire Button visual overlay active',
-    );
+  Future<void> refreshStatus() async {
+    final p = await FlutterOverlayWindow.isPermissionGranted();
+    final a = await FlutterOverlayWindow.isActive();
 
     if (mounted) {
       setState(() {
-        active = true;
-        hidden = false;
+        permission = p;
+        active = a;
       });
     }
   }
 
-  Future<void> hideOverlay() async {
-    await FlutterOverlayWindow.setOverlayVisible(visible: false);
-    if (mounted) setState(() => hidden = true);
-  }
+  Future<void> toggleOverlay(bool value) async {
+    if (value) {
+      permission = await FlutterOverlayWindow.isPermissionGranted();
 
-  Future<void> showOverlay() async {
-    await FlutterOverlayWindow.setOverlayVisible(visible: true);
-    if (mounted) setState(() => hidden = false);
-  }
+      if (!permission) {
+        final result =
+            await FlutterOverlayWindow.requestPermission();
+        permission = result ?? false;
+      }
 
-  Future<void> stopOverlay() async {
-    await FlutterOverlayWindow.closeOverlay();
-    if (mounted) {
-      setState(() {
-        active = false;
-        hidden = false;
-      });
-    }
-  }
+      if (!permission) {
+        await refreshStatus();
+        return;
+      }
 
-  Future<void> changeSize(double value) async {
-    setState(() => size = value);
-    if (active) {
-      await FlutterOverlayWindow.resizeOverlay(
-        value.round(),
-        value.round(),
-        true,
+      await FlutterOverlayWindow.showOverlay(
+        width: 90,
+        height: 90,
+        enableDrag: true,
+        overlayTitle: 'NOIR BOOST',
+        overlayContent: 'Visual control panel active',
       );
+    } else {
+      await FlutterOverlayWindow.closeOverlay();
     }
+
+    await refreshStatus();
   }
 
   @override
@@ -130,113 +120,208 @@ class _FireDesignerState extends State<FireDesigner> {
           ),
         ),
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          const Text(
-            'FIRE BUTTON DESIGNER',
-            style: TextStyle(
-              color: green,
-              fontSize: 23,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Customize your floating visual button.',
-            style: TextStyle(color: Colors.white60),
-          ),
-          const SizedBox(height: 30),
-          Center(
-            child: Container(
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: green.withOpacity(.22),
-                border: Border.all(color: green, width: 2),
-              ),
-              child: const Center(
-                child: Icon(Icons.gamepad, color: green, size: 35),
-              ),
-            ),
-          ),
-          const SizedBox(height: 25),
-          Text('Button size: ${size.round()}'),
-          Slider(
-            value: size,
-            min: 55,
-            max: 150,
-            activeColor: green,
-            onChanged: changeSize,
-          ),
-          const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: permission ? startOverlay : askPermission,
-            child: Text(
-              permission ? 'START FLOATING BUTTON' : 'ALLOW OVERLAY PERMISSION',
-            ),
-          ),
-          const SizedBox(height: 10),
-          OutlinedButton(
-            onPressed: active
-                ? (hidden ? showOverlay : hideOverlay)
-                : null,
-            child: Text(hidden ? 'SHOW BUTTON' : 'HIDE BUTTON'),
-          ),
-          OutlinedButton(
-            onPressed: active ? stopOverlay : null,
-            child: const Text('STOP OVERLAY'),
-          ),
-          const SizedBox(height: 15),
-          Text(
-            active
-                ? (hidden ? 'Overlay hidden' : 'Overlay running')
-                : 'Overlay stopped',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: green),
-          ),
-          const SizedBox(height: 15),
-          const Text(
-            'This is a visual overlay only. It does not tap or control game buttons.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class FireOverlay extends StatelessWidget {
-  const FireOverlay({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const Material(
-      color: Colors.transparent,
-      child: Center(
-        child: DecoratedBox(
+      body: Center(
+        child: Container(
+          margin: const EdgeInsets.all(22),
+          padding: const EdgeInsets.all(24),
           decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Color(0x5539FF14),
-            border: Border.fromBorderSide(
-              BorderSide(color: green, width: 2),
-            ),
+            color: const Color(0xFF141B14),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: green.withOpacity(.5)),
           ),
-          child: SizedBox(
-            width: 86,
-            height: 86,
-            child: Center(
-              child: Icon(
-                Icons.gamepad,
-                color: green,
-                size: 34,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.gamepad, color: green, size: 55),
+              const SizedBox(height: 15),
+              const Text(
+                'FLOATING BUTTON',
+                style: TextStyle(
+                  color: green,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-            ),
+              const SizedBox(height: 10),
+              Text(
+                active ? 'Overlay is ON' : 'Overlay is OFF',
+                style: const TextStyle(color: Colors.white60),
+              ),
+              Switch(
+                value: active,
+                activeColor: green,
+                onChanged: toggleOverlay,
+              ),
+              const Text(
+                'Manage your visual overlay from its floating panel.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white54),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 }
+
+class FireOverlay extends StatefulWidget {
+  const FireOverlay({super.key});
+
+  @override
+  State<FireOverlay> createState() => _FireOverlayState();
+}
+
+class _FireOverlayState extends State<FireOverlay> {
+  bool expanded = false;
+  bool locked = false;
+  double buttonSize = 86;
+
+  Future<void> togglePanel() async {
+    setState(() => expanded = !expanded);
+
+    await FlutterOverlayWindow.resizeOverlay(
+      expanded ? 280 : buttonSize.round(),
+      expanded ? 380 : buttonSize.round(),
+      !locked,
+    );
+  }
+
+  Future<void> toggleLock() async {
+    setState(() => locked = !locked);
+
+    await FlutterOverlayWindow.resizeOverlay(
+      expanded ? 280 : buttonSize.round(),
+      expanded ? 380 : buttonSize.round(),
+      !locked,
+    );
+  }
+
+  Future<void> closePanel() async {
+    await FlutterOverlayWindow.closeOverlay();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: Center(
+        child: expanded
+            ? Container(
+                width: 250,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF101810),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: green, width: 2),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      mainAxisAlignment:
+                          MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'NOIR CONTROLS',
+                          style: TextStyle(
+                            color: green,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: togglePanel,
+                          icon: const Icon(
+                            Icons.keyboard_arrow_down,
+                            color: green,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Container(
+                      width: buttonSize,
+                      height: buttonSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: green.withOpacity(.20),
+                        border: Border.all(color: green, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.gamepad,
+                        color: green,
+                        size: 34,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Size: ${buttonSize.round()}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                    Slider(
+                      value: buttonSize,
+                      min: 55,
+                      max: 150,
+                      activeColor: green,
+                      onChanged: (value) {
+                        setState(() => buttonSize = value);
+                      },
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: toggleLock,
+                      icon: Icon(
+                        locked ? Icons.lock : Icons.lock_open,
+                        color: green,
+                      ),
+                      label: Text(
+                        locked ? 'UNLOCK POSITION' : 'LOCK POSITION',
+                        style: const TextStyle(color: green),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: togglePanel,
+                      icon: const Icon(
+                        Icons.visibility_off,
+                        color: green,
+                      ),
+                      label: const Text(
+                        'HIDE PANEL',
+                        style: TextStyle(color: green),
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: closePanel,
+                      icon: const Icon(
+                        Icons.close,
+                        color: Colors.redAccent,
+                      ),
+                      label: const Text(
+                        'CLOSE OVERLAY',
+                        style: TextStyle(color: Colors.redAccent),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : GestureDetector(
+                onTap: togglePanel,
+                child: Container(
+                  width: buttonSize,
+                  height: buttonSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: const Color(0xFF172317),
+                    border: Border.all(color: green, width: 2),
+                  ),
+                  child: const Icon(
+                    Icons.gamepad,
+                    color: green,
+                    size: 34,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+cat lib/main.dart
