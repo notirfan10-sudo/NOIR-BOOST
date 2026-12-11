@@ -324,4 +324,3 @@ class _FireOverlayState extends State<FireOverlay> {
   }
 }
 
-cat lib/main.dart
