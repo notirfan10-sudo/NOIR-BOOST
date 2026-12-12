@@ -14,17 +14,9 @@ import android.os.IBinder
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.LinearLayout
-import android.widget.TextView
-
 class CrosshairOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var crosshairView: CrosshairView? = null
-    private var controllerView: LinearLayout? = null
-    private var controllerEnabled = false
-    private var offsetX = 0
-    private var offsetY = 0
-
     private var design = 0
     private var color = 0xFF39FF14.toInt()
     private var opacity = 1f
@@ -48,12 +40,7 @@ class CrosshairOverlayService : Service() {
         opacity = intent?.getFloatExtra("opacity", opacity) ?: opacity
         crosshairSize = intent?.getFloatExtra("size", crosshairSize) ?: crosshairSize
         thickness = intent?.getFloatExtra("thickness", thickness) ?: thickness
-        controllerEnabled = intent?.getBooleanExtra("controller", controllerEnabled)
-            ?: controllerEnabled
 
-        val prefs = getSharedPreferences("crosshair_position", MODE_PRIVATE)
-        offsetX = prefs.getInt("x", 0)
-        offsetY = prefs.getInt("y", 0)
 
         if (windowManager == null) {
             windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
@@ -85,108 +72,11 @@ class CrosshairOverlayService : Service() {
             this.opacity = this@CrosshairOverlayService.opacity.coerceIn(0.1f, 1f)
             this.crosshairSize = this@CrosshairOverlayService.crosshairSize.coerceIn(20f, 100f)
             this.thickness = this@CrosshairOverlayService.thickness.coerceIn(1f, 6f)
-            this.offsetX = this@CrosshairOverlayService.offsetX
-            this.offsetY = this@CrosshairOverlayService.offsetY
             invalidate()
         }
-
-        if (controllerEnabled) showController() else hideController()
         return START_STICKY
     }
 
-    private fun dp(value: Int): Int =
-        (value * resources.displayMetrics.density).toInt()
-
-    private fun savePosition() {
-        getSharedPreferences("crosshair_position", MODE_PRIVATE)
-            .edit().putInt("x", offsetX).putInt("y", offsetY).apply()
-        crosshairView?.apply {
-            this.offsetX = this@CrosshairOverlayService.offsetX
-            this.offsetY = this@CrosshairOverlayService.offsetY
-            invalidate()
-        }
-    }
-
-    private fun move(dx: Int, dy: Int) {
-        offsetX = (offsetX + dx).coerceIn(-500, 500)
-        offsetY = (offsetY + dy).coerceIn(-500, 500)
-        savePosition()
-    }
-
-    private fun showController() {
-        if (controllerView != null) return
-
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        else WindowManager.LayoutParams.TYPE_PHONE
-
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            setBackgroundColor(Color.argb(225, 15, 25, 15))
-        }
-
-        fun button(label: String, action: () -> Unit): TextView {
-            return TextView(this).apply {
-                text = label
-                textSize = 21f
-                setTextColor(Color.WHITE)
-                gravity = Gravity.CENTER
-                setBackgroundColor(Color.rgb(42, 58, 42))
-                setOnClickListener { action() }
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(42)).apply {
-                    setMargins(dp(2), dp(2), dp(2), dp(2))
-                }
-            }
-        }
-
-        fun row(vararg buttons: TextView) {
-            val line = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            buttons.forEach { line.addView(it) }
-            panel.addView(line)
-        }
-
-        row(button("", {}) , button("↑") { move(0, -8) })
-        row(
-            button("←") { move(-8, 0) },
-            button("•") {
-                offsetX = 0
-                offsetY = 0
-                savePosition()
-            },
-            button("→") { move(8, 0) }
-        )
-        row(button("", {}), button("↓") { move(0, 8) })
-
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        )
-        params.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-        params.y = dp(110)
-
-        controllerView = panel
-        try {
-            windowManager?.addView(panel, params)
-        } catch (_: Exception) {
-            controllerView = null
-        }
-    }
-
-    private fun hideController() {
-        controllerView?.let {
-            try { windowManager?.removeView(it) } catch (_: Exception) {}
-        }
-        controllerView = null
-    }
 
     private fun createNotification(): Notification {
         val channelId = "noir_crosshair"
@@ -209,7 +99,6 @@ class CrosshairOverlayService : Service() {
     }
 
     private fun removeAllOverlays() {
-        hideController()
         crosshairView?.let {
             try { windowManager?.removeView(it) } catch (_: Exception) {}
         }
@@ -228,16 +117,14 @@ private class CrosshairView(context: android.content.Context) : View(context) {
     var opacity = 1f
     var crosshairSize = 55f
     var thickness = 2f
-    var offsetX = 0
-    var offsetY = 0
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val density = resources.displayMetrics.density
-        val cx = width / 2f + offsetX * density
-        val cy = height / 2f + offsetY * density
+        val cx = width / 2f
+        val cy = height / 2f
         val r = crosshairSize / 2f
 
         paint.color = crosshairColor

@@ -36,6 +36,7 @@ class NoirBoost extends StatelessWidget {
   }
 }
 
+
 class ControlHome extends StatefulWidget {
   const ControlHome({super.key});
 
@@ -45,8 +46,9 @@ class ControlHome extends StatefulWidget {
 
 class _ControlHomeState extends State<ControlHome>
     with WidgetsBindingObserver {
-  bool active = false;
+  int selectedTab = 0;
   bool permission = false;
+  bool active = false;
 
   @override
   void initState() {
@@ -63,54 +65,162 @@ class _ControlHomeState extends State<ControlHome>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      refreshStatus();
-    }
+    if (state == AppLifecycleState.resumed) refreshStatus();
   }
 
   Future<void> refreshStatus() async {
     final p = await FlutterOverlayWindow.isPermissionGranted();
     final a = await FlutterOverlayWindow.isActive();
-
-    if (mounted) {
-      setState(() {
-        permission = p;
-        active = a;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      permission = p;
+      active = a;
+    });
   }
 
-  Future<void> toggleOverlay(bool value) async {
-    if (value) {
-      permission = await FlutterOverlayWindow.isPermissionGranted();
+  Future<void> showPanel() async {
+    permission = await FlutterOverlayWindow.isPermissionGranted();
 
-      if (!permission) {
-        final result =
-            await FlutterOverlayWindow.requestPermission();
-        permission = result ?? false;
-      }
-
-      if (!permission) {
-        await refreshStatus();
-        return;
-      }
-
-      await FlutterOverlayWindow.showOverlay(
-        width: 90,
-        height: 90,
-        enableDrag: true,
-        overlayTitle: 'NOIR BOOST',
-        overlayContent: 'Visual control panel active',
-      );
-    } else {
-      await FlutterOverlayWindow.closeOverlay();
+    if (!permission) {
+      final result = await FlutterOverlayWindow.requestPermission();
+      permission = result ?? false;
     }
+
+    if (!permission) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Overlay permission is required')),
+        );
+      }
+      return;
+    }
+
+    await FlutterOverlayWindow.showOverlay(
+      width: 90,
+      height: 90,
+      enableDrag: true,
+      overlayTitle: 'NOIR BOOST',
+      overlayContent: 'GAME BOOST TOOLS',
+    );
 
     await refreshStatus();
   }
 
+  Widget sectionCard(IconData icon, String title, String subtitle) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: const Color(0xFF141B14),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: green.withOpacity(.35)),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, color: green, size: 42),
+          const SizedBox(height: 12),
+          Text(title,
+              style: const TextStyle(
+                color: green,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              )),
+          const SizedBox(height: 8),
+          Text(subtitle,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60)),
+        ],
+      ),
+    );
+  }
+
+  Widget buildDevice() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        sectionCard(Icons.phone_android, 'YOUR DEVICE',
+            'Device information and system details.'),
+      ],
+    );
+  }
+
+  Widget buildSensitivity() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        sectionCard(Icons.tune, 'SENSITIVITY',
+            'Sensitivity settings will be added here.'),
+      ],
+    );
+  }
+
+  Widget buildTools() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        sectionCard(Icons.dashboard_customize, 'GAME BOOST TOOLS',
+            'Open the floating panel to access your visual tools.'),
+        const SizedBox(height: 22),
+        SizedBox(
+          height: 54,
+          child: ElevatedButton(
+            onPressed: showPanel,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: Colors.black,
+            ),
+            child: const Text(
+              'SHOW PANEL',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.2,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          active ? 'Floating panel is active' : 'Floating panel is hidden',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white54),
+        ),
+        const SizedBox(height: 18),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => const CrosshairDesigner(),
+              ),
+            );
+          },
+          icon: const Icon(Icons.center_focus_strong, color: green),
+          label: const Text('CROSSHAIR DESIGNER',
+              style: TextStyle(color: green)),
+        ),
+      ],
+    );
+  }
+
+  Widget buildAbout() {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        sectionCard(Icons.info_outline, 'ABOUT NOIR BOOST',
+            'NOIR BOOST by Wani Irfan. Visual customization tools.'),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      buildDevice(),
+      buildSensitivity(),
+      buildTools(),
+      buildAbout(),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -122,62 +232,32 @@ class _ControlHomeState extends State<ControlHome>
           ),
         ),
       ),
-      body: Center(
-        child: Container(
-          margin: const EdgeInsets.all(22),
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141B14),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: green.withOpacity(.5)),
+      body: pages[selectedTab],
+      bottomNavigationBar: BottomNavigationBar(
+        currentIndex: selectedTab,
+        onTap: (index) => setState(() => selectedTab = index),
+        type: BottomNavigationBarType.fixed,
+        backgroundColor: const Color(0xFF101810),
+        selectedItemColor: green,
+        unselectedItemColor: Colors.white54,
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.phone_android),
+            label: 'Your Device',
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.gamepad, color: green, size: 55),
-              const SizedBox(height: 15),
-              const Text(
-                'FLOATING BUTTON',
-                style: TextStyle(
-                  color: green,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                active ? 'Overlay is ON' : 'Overlay is OFF',
-                style: const TextStyle(color: Colors.white60),
-              ),
-              Switch(
-                value: active,
-                activeColor: green,
-                onChanged: toggleOverlay,
-              ),
-              const Text(
-                'Manage your visual overlay from its floating panel.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54),
-              ),
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const CrosshairDesigner(),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.center_focus_strong, color: green),
-                label: const Text(
-                  'CROSSHAIR DESIGNER',
-                  style: TextStyle(color: green),
-                ),
-              ),
-            ],
+          BottomNavigationBarItem(
+            icon: Icon(Icons.tune),
+            label: 'Sensitivity',
           ),
-        ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.dashboard_customize),
+            label: 'Tools',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.info_outline),
+            label: 'About',
+          ),
+        ],
       ),
     );
   }
@@ -356,7 +436,6 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
       MethodChannel('noir_boost/crosshair');
 
   bool liveEnabled = false;
-  bool positionControllerEnabled = false;
   static const List<Color> colors = [
     Color(0xFF39FF14),
     Color(0xFFFF3030),
@@ -400,7 +479,6 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
       opacity = prefs.getDouble('crosshair_opacity') ?? 1.0;
       crosshairSize = prefs.getDouble('crosshair_size') ?? 55;
       thickness = prefs.getDouble('crosshair_thickness') ?? 2;
-      positionControllerEnabled = prefs.getBool('crosshair_position_controller') ?? false;
       loading = false;
     });
   }
@@ -412,7 +490,6 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
     await prefs.setDouble('crosshair_opacity', opacity);
     await prefs.setDouble('crosshair_size', crosshairSize);
     await prefs.setDouble('crosshair_thickness', thickness);
-    await prefs.setBool('crosshair_position_controller', positionControllerEnabled);
   }
 
   Future<bool> syncOverlay(String action) async {
@@ -426,7 +503,6 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
           'opacity': opacity,
           'size': crosshairSize,
           'thickness': thickness,
-          'controller': positionControllerEnabled,
         });
       }
       return true;
@@ -544,22 +620,6 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
                   value: liveEnabled,
                   activeColor: green,
                   onChanged: toggleLive,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text(
-                    'FLOATING POSITION CONTROLLER',
-                    style: TextStyle(color: green, fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: const Text(
-                    'Use arrows to adjust crosshair position. Centre button resets it.',
-                    style: TextStyle(color: Colors.white54),
-                  ),
-                  value: positionControllerEnabled,
-                  activeColor: green,
-                  onChanged: (value) => update(
-                    () => positionControllerEnabled = value,
-                  ),
                 ),
                 const SizedBox(height: 24),
                 const Text(

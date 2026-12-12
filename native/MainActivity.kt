@@ -31,7 +31,6 @@ class MainActivity : FlutterActivity() {
                     intent.putExtra("opacity", (args["opacity"] as? Number)?.toFloat() ?: 1f)
                     intent.putExtra("size", (args["size"] as? Number)?.toFloat() ?: 55f)
                     intent.putExtra("thickness", (args["thickness"] as? Number)?.toFloat() ?: 2f)
-                    intent.putExtra("controller", args["controller"] as? Boolean ?: false)
 
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         startForegroundService(intent)
