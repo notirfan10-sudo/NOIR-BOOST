@@ -62,7 +62,7 @@ class CrosshairOverlayService : Service() {
         }
 
         crosshairView?.apply {
-            this.design = design.coerceIn(0, 5)
+            this.design = design.coerceIn(0, 6)
             this.crosshairColor = color
             this.opacity = opacity.coerceIn(0.1f, 1f)
             this.crosshairSize = size.coerceIn(20f, 100f)
@@ -188,6 +188,10 @@ private class CrosshairView(context: android.content.Context) : View(context) {
                 line(cx+d, cy+d, cx+d, cy+d*.35f)
                 line(cx+d, cy+d, cx+d*.35f, cy+d)
             }
-        }
+                    6 -> {
+                line(cx-r, cy, cx+r, cy)
+                line(cx, cy-r, cx, cy+r)
+            }
+    }
     }
 }

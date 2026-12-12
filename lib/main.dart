@@ -373,6 +373,7 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
     'Circle +',
     'Four Dots',
     'Tactical',
+    'Plus',
   ];
 
   int design = 0;
@@ -709,6 +710,10 @@ class CrosshairPainter extends CustomPainter {
         line(cx - d, cy + d, cx - d * .35, cy + d);
         line(cx + d, cy + d, cx + d, cy + d * .35);
         line(cx + d, cy + d, cx + d * .35, cy + d);
+        break;
+          case 6:
+        line(cx - r, cy, cx + r, cy);
+        line(cx, cy - r, cx, cy + r);
         break;
     }
   }
