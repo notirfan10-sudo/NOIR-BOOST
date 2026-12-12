@@ -356,6 +356,7 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
       MethodChannel('noir_boost/crosshair');
 
   bool liveEnabled = false;
+  bool positionControllerEnabled = false;
   static const List<Color> colors = [
     Color(0xFF39FF14),
     Color(0xFFFF3030),
@@ -399,6 +400,7 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
       opacity = prefs.getDouble('crosshair_opacity') ?? 1.0;
       crosshairSize = prefs.getDouble('crosshair_size') ?? 55;
       thickness = prefs.getDouble('crosshair_thickness') ?? 2;
+      positionControllerEnabled = prefs.getBool('crosshair_position_controller') ?? false;
       loading = false;
     });
   }
@@ -410,6 +412,7 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
     await prefs.setDouble('crosshair_opacity', opacity);
     await prefs.setDouble('crosshair_size', crosshairSize);
     await prefs.setDouble('crosshair_thickness', thickness);
+    await prefs.setBool('crosshair_position_controller', positionControllerEnabled);
   }
 
   Future<bool> syncOverlay(String action) async {
@@ -423,6 +426,7 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
           'opacity': opacity,
           'size': crosshairSize,
           'thickness': thickness,
+          'controller': positionControllerEnabled,
         });
       }
       return true;
@@ -540,6 +544,22 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
                   value: liveEnabled,
                   activeColor: green,
                   onChanged: toggleLive,
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'FLOATING POSITION CONTROLLER',
+                    style: TextStyle(color: green, fontWeight: FontWeight.bold),
+                  ),
+                  subtitle: const Text(
+                    'Use arrows to adjust crosshair position. Centre button resets it.',
+                    style: TextStyle(color: Colors.white54),
+                  ),
+                  value: positionControllerEnabled,
+                  activeColor: green,
+                  onChanged: (value) => update(
+                    () => positionControllerEnabled = value,
+                  ),
                 ),
                 const SizedBox(height: 24),
                 const Text(
