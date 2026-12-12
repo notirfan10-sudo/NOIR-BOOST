@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -351,6 +352,10 @@ class CrosshairDesigner extends StatefulWidget {
 }
 
 class _CrosshairDesignerState extends State<CrosshairDesigner> {
+  static const MethodChannel crosshairChannel =
+      MethodChannel('noir_boost/crosshair');
+
+  bool liveEnabled = false;
   static const List<Color> colors = [
     Color(0xFF39FF14),
     Color(0xFFFF3030),
@@ -406,9 +411,60 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
     await prefs.setDouble('crosshair_thickness', thickness);
   }
 
+  Future<bool> syncOverlay(String action) async {
+    try {
+      if (action == 'stop') {
+        await crosshairChannel.invokeMethod('stop');
+      } else {
+        await crosshairChannel.invokeMethod(action, {
+          'design': design,
+          'color': colors[colorIndex].value,
+          'opacity': opacity,
+          'size': crosshairSize,
+          'thickness': thickness,
+        });
+      }
+      return true;
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'Crosshair error')),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> toggleLive(bool enabled) async {
+    if (enabled) {
+      var permitted = await FlutterOverlayWindow.isPermissionGranted();
+      if (!permitted) {
+        await FlutterOverlayWindow.requestPermission();
+        permitted = await FlutterOverlayWindow.isPermissionGranted();
+      }
+
+      if (!permitted) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Overlay permission is required')),
+          );
+        }
+        return;
+      }
+    }
+
+    final success = await syncOverlay(enabled ? 'start' : 'stop');
+    if (success && mounted) {
+      setState(() => liveEnabled = enabled);
+    }
+  }
+
   void update(VoidCallback change) {
     setState(change);
     saveSettings();
+    if (liveEnabled) {
+      syncOverlay('update');
+    }
   }
 
   @override
@@ -463,6 +519,26 @@ class _CrosshairDesignerState extends State<CrosshairDesigner> {
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'SHOW LIVE CROSSHAIR',
+                    style: TextStyle(
+                      color: green,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    liveEnabled
+                        ? 'Crosshair overlay is active'
+                        : 'Show crosshair over other apps',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  value: liveEnabled,
+                  activeColor: green,
+                  onChanged: toggleLive,
                 ),
                 const SizedBox(height: 24),
                 const Text(
