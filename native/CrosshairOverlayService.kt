@@ -127,7 +127,7 @@ private class CrosshairView(context: android.content.Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
-        val cx = width / 2f
+        val cx = width / 2f - width * 0.023f
         val cy = height / 2f
         val r = crosshairSize / 2f
 
