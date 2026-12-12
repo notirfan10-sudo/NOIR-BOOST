@@ -18,25 +18,61 @@ jobs:
       - name: Generate Android and iOS project
         run: flutter create --project-name noir_boost --platforms android,ios .
 
-      - name: Configure Android overlay
+      - name: Configure native Crosshair and overlays
         run: |
-          python3 - <<'PY'
+          python3 - <<'PYCODE'
           from pathlib import Path
+          import re
+          import shutil
 
-          p = Path("android/app/src/main/AndroidManifest.xml")
-          s = p.read_text()
+          gradle_files = [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ]
 
-          permissions = '''
-              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-          '''
+          package = None
+          for file in gradle_files:
+              if file.exists():
+                  match = re.search(r'namespace\s*[= ]\s*["\']([^"\']+)', file.read_text())
+                  if match:
+                      package = match.group(1)
+                      break
 
-          if "SYSTEM_ALERT_WINDOW" not in s:
-              pos = s.find("<application")
-              s = s[:pos] + permissions + "\n    " + s[pos:]
+          generated = list(Path("android/app/src/main").rglob("MainActivity.kt"))
+          if not package and generated:
+              match = re.search(r'^package\s+([\w.]+)', generated[0].read_text(), re.M)
+              if match:
+                  package = match.group(1)
 
-          service = '''
+          if not package:
+              raise RuntimeError("Could not detect Android package")
+
+          target = Path("android/app/src/main/kotlin") / package.replace(".", "/")
+          target.mkdir(parents=True, exist_ok=True)
+
+          for name in ["MainActivity.kt", "CrosshairOverlayService.kt"]:
+              source = Path("native") / name
+              content = source.read_text().replace("__PACKAGE__", package)
+              (target / name).write_text(content)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          xml = manifest.read_text()
+
+          permissions = [
+              "android.permission.SYSTEM_ALERT_WINDOW",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_SPECIAL_USE"
+          ]
+          for permission in permissions:
+              if permission not in xml:
+                  xml = xml.replace(
+                      "<application",
+                      f'    <uses-permission android:name="{permission}" />\n    <application',
+                      1
+                  )
+
+          services = [
+              '''
               <service
                   android:name="flutter.overlay.window.flutter_overlay_window.OverlayService"
                   android:exported="false"
@@ -45,15 +81,26 @@ jobs:
                       android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                       android:value="Displays a user-controlled visual customization overlay" />
               </service>
-          '''
+              ''',
+              '''
+              <service
+                  android:name=".CrosshairOverlayService"
+                  android:exported="false"
+                  android:foregroundServiceType="specialUse">
+                  <property
+                      android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                      android:value="Displays a user-controlled fixed visual crosshair overlay" />
+              </service>
+              '''
+          ]
 
-          if "flutter.overlay.window.flutter_overlay_window.OverlayService" not in s:
-              pos = s.rfind("</application>")
-              s = s[:pos] + service + "\n    " + s[pos:]
+          for service in services:
+              if service.split('android:name="')[1].split('"')[0] not in xml:
+                  xml = xml.replace("</application>", service + "\n</application>")
 
-          p.write_text(s)
-          print("Overlay permissions and service configured.")
-          PY
+          manifest.write_text(xml)
+          print("Native Crosshair integrated. Package:", package)
+          PYCODE
 
       - name: Install dependencies
         run: flutter pub get
