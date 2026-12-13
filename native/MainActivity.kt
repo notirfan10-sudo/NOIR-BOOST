@@ -32,11 +32,11 @@ class MainActivity : FlutterActivity() {
                     intent.putExtra("size", (args["size"] as? Number)?.toFloat() ?: 55f)
                     intent.putExtra("thickness", (args["thickness"] as? Number)?.toFloat() ?: 2f)
 
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
                         startForegroundService(intent)
-                    } else {
+                    else
                         startService(intent)
-                    }
+
                     result.success(true)
                 }
 
@@ -49,6 +49,33 @@ class MainActivity : FlutterActivity() {
 
                 else -> result.notImplemented()
             }
+        }
+
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "noir_boost/fire_button"
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "fireStart" && call.method != "fireStop") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+
+            if (call.method == "fireStart" && !Settings.canDrawOverlays(this)) {
+                result.error("PERMISSION", "Overlay permission required", null)
+                return@setMethodCallHandler
+            }
+
+            val intent = Intent(this, FireButtonOverlayService::class.java)
+            intent.action = if (call.method == "fireStart") "START" else "STOP"
+
+            if (call.method == "fireStart" &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            result.success(true)
         }
     }
 }

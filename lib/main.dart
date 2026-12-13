@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -49,23 +50,63 @@ class _ControlHomeState extends State<ControlHome>
   int selectedTab = 0;
   bool permission = false;
   bool active = false;
+  StreamSubscription<dynamic>? overlaySubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     refreshStatus();
+    overlaySubscription = FlutterOverlayWindow.overlayListener.listen(
+      (event) => handleOverlayCommand(event),
+    );
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    overlaySubscription?.cancel();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) refreshStatus();
+  }
+
+  Future<void> handleOverlayCommand(dynamic event) async {
+    if (event is! Map) return;
+
+    final action = event['action'];
+    final enabled = event['enabled'] == true;
+    const channel = MethodChannel('noir_boost/crosshair');
+
+    try {
+      if (action == 'crosshair') {
+        if (enabled) {
+          final prefs = await SharedPreferences.getInstance();
+          await channel.invokeMethod('start', {
+            'design': prefs.getInt('crosshair_design') ?? 0,
+            'color': prefs.getInt('crosshair_color') == null
+                ? 0xFF39FF14
+                : [
+                    0xFF39FF14, 0xFFFF3030, 0xFF00E5FF,
+                    0xFFFFFF00, 0xFFFFFFFF, 0xFFB266FF, 0xFFFF9800
+                  ][(prefs.getInt('crosshair_color') ?? 0).clamp(0, 6)],
+            'opacity': prefs.getDouble('crosshair_opacity') ?? 1.0,
+            'size': prefs.getDouble('crosshair_size') ?? 55.0,
+            'thickness': prefs.getDouble('crosshair_thickness') ?? 2.0,
+          });
+        } else {
+          await channel.invokeMethod('stop');
+        }
+      } else if (action == 'fire') {
+        await const MethodChannel('noir_boost/fire_button')
+            .invokeMethod(enabled ? 'fireStart' : 'fireStop');
+      }
+    } catch (e) {
+      debugPrint('Overlay command error: $e');
+    }
   }
 
   Future<void> refreshStatus() async {
@@ -272,26 +313,32 @@ class FireOverlay extends StatefulWidget {
 
 class _FireOverlayState extends State<FireOverlay> {
   bool expanded = false;
-  bool locked = false;
-  double buttonSize = 86;
+  bool crosshairEnabled = false;
+  bool fireEnabled = false;
+
+  Future<void> sendCommand(String action, bool enabled) async {
+    await FlutterOverlayWindow.shareData({
+      'action': action,
+      'enabled': enabled,
+    });
+  }
+
+  Future<void> toggleCrosshair(bool value) async {
+    setState(() => crosshairEnabled = value);
+    await sendCommand('crosshair', value);
+  }
+
+  Future<void> toggleFire(bool value) async {
+    setState(() => fireEnabled = value);
+    await sendCommand('fire', value);
+  }
 
   Future<void> togglePanel() async {
     setState(() => expanded = !expanded);
-
     await FlutterOverlayWindow.resizeOverlay(
-      expanded ? 280 : buttonSize.round(),
-      expanded ? 380 : buttonSize.round(),
-      !locked,
-    );
-  }
-
-  Future<void> toggleLock() async {
-    setState(() => locked = !locked);
-
-    await FlutterOverlayWindow.resizeOverlay(
-      expanded ? 280 : buttonSize.round(),
-      expanded ? 380 : buttonSize.round(),
-      !locked,
+      expanded ? 280 : 90,
+      expanded ? 340 : 90,
+      true,
     );
   }
 
@@ -306,96 +353,56 @@ class _FireOverlayState extends State<FireOverlay> {
       child: Center(
         child: expanded
             ? Container(
-                width: 250,
-                padding: const EdgeInsets.all(12),
+                width: 260,
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: const Color(0xFF101810),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(18),
                   border: Border.all(color: green, width: 2),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
-                      mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'NOIR CONTROLS',
+                          'GAME BOOST TOOLS',
                           style: TextStyle(
                             color: green,
                             fontWeight: FontWeight.bold,
+                            fontSize: 15,
                           ),
                         ),
                         IconButton(
                           onPressed: togglePanel,
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: green,
-                          ),
+                          icon: const Icon(Icons.keyboard_arrow_down,
+                              color: green),
                         ),
                       ],
                     ),
-                    Container(
-                      width: buttonSize,
-                      height: buttonSize,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: green.withOpacity(.20),
-                        border: Border.all(color: green, width: 2),
-                      ),
-                      child: const Icon(
-                        Icons.gamepad,
-                        color: green,
-                        size: 34,
-                      ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Crosshair',
+                          style: TextStyle(color: Colors.white)),
+                      value: crosshairEnabled,
+                      activeColor: green,
+                      onChanged: toggleCrosshair,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Fire Button (Visual)',
+                          style: TextStyle(color: Colors.white)),
+                      value: fireEnabled,
+                      activeColor: green,
+                      onChanged: toggleFire,
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Size: ${buttonSize.round()}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    Slider(
-                      value: buttonSize,
-                      min: 55,
-                      max: 150,
-                      activeColor: green,
-                      onChanged: (value) {
-                        setState(() => buttonSize = value);
-                      },
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: toggleLock,
-                      icon: Icon(
-                        locked ? Icons.lock : Icons.lock_open,
-                        color: green,
-                      ),
-                      label: Text(
-                        locked ? 'UNLOCK POSITION' : 'LOCK POSITION',
-                        style: const TextStyle(color: green),
-                      ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: togglePanel,
-                      icon: const Icon(
-                        Icons.visibility_off,
-                        color: green,
-                      ),
-                      label: const Text(
-                        'HIDE PANEL',
-                        style: TextStyle(color: green),
-                      ),
-                    ),
                     OutlinedButton.icon(
                       onPressed: closePanel,
-                      icon: const Icon(
-                        Icons.close,
-                        color: Colors.redAccent,
-                      ),
-                      label: const Text(
-                        'CLOSE OVERLAY',
-                        style: TextStyle(color: Colors.redAccent),
-                      ),
+                      icon: const Icon(Icons.close, color: green),
+                      label: const Text('CLOSE PANEL',
+                          style: TextStyle(color: green)),
                     ),
                   ],
                 ),
@@ -403,26 +410,20 @@ class _FireOverlayState extends State<FireOverlay> {
             : GestureDetector(
                 onTap: togglePanel,
                 child: Container(
-                  width: buttonSize,
-                  height: buttonSize,
+                  width: 76,
+                  height: 76,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: const Color(0xFF172317),
                     border: Border.all(color: green, width: 2),
                   ),
-                  child: const Icon(
-                    Icons.gamepad,
-                    color: green,
-                    size: 34,
-                  ),
+                  child: const Icon(Icons.gamepad, color: green, size: 34),
                 ),
               ),
       ),
     );
   }
 }
-
-
 
 class CrosshairDesigner extends StatefulWidget {
   const CrosshairDesigner({super.key});
